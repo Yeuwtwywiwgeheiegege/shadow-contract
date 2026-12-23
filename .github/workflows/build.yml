@@ -1,0 +1,36 @@
+name: Build APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.3
+    defaults:
+      run:
+        working-directory: shadow_contract
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack game
+        working-directory: .
+        run: unzip -o shadow_contract.zip
+      - name: Set up Godot
+        run: |
+          mkdir -p ~/.local/share/godot ~/.config
+          cp -r /root/.local/share/godot/export_templates ~/.local/share/godot/
+          cp -r /root/.config/godot ~/.config/
+      - name: Check the game starts without script errors
+        run: |
+          godot --headless --path . --import || true
+          godot --headless --path . --quit-after 120 2>&1 | tee run.log
+          ! grep -E "SCRIPT ERROR|Parse Error" run.log
+      - name: Build APK
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/ShadowContract.apk
+          test -f build/ShadowContract.apk
+      - name: Publish download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          files: shadow_contract/build/ShadowContract.apk
